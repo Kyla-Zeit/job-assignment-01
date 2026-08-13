@@ -64,3 +64,32 @@ def test_registers_boot_ingests_and_lists_state(tmp_path) -> None:
         assert devices.status_code == 200
         assert len(devices.json()["devices"]) == 1
         assert devices.json()["devices"][0]["value"] == 21.4
+
+
+def test_websocket_receives_state_changes_and_disconnects_cleanly(tmp_path) -> None:
+    app = create_app(str(tmp_path / "gateway.db"))
+    with TestClient(app) as client:
+        client.post(
+            "/api/boots", json={"deviceId": "device-01", "bootId": "boot-a"}
+        )
+
+        with client.websocket_connect("/ws") as websocket:
+            response = client.post(
+                "/api/telemetry",
+                json={
+                    "deviceId": "device-01",
+                    "bootId": "boot-a",
+                    "sequence": 1,
+                    "deviceTime": "2026-08-12T09:00:00Z",
+                    "metric": "temperature",
+                    "value": 21.4,
+                },
+            )
+
+            assert response.status_code == 200
+            assert websocket.receive_json() == {
+                "type": "device.state.changed",
+                "data": response.json()["state"],
+            }
+
+        assert app.state.hub.size == 0
