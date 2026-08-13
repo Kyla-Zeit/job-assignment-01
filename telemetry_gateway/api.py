@@ -29,10 +29,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        try:
+            yield
+        finally:
+            await hub.close()
+            close = getattr(store, "close", None)
+            if callable(close):
+                close()
 
     app = FastAPI(title="Local Telemetry Gateway", lifespan=lifespan)
     app.state.repository = store
@@ -89,8 +92,8 @@ def create_app(
             while True:
                 await client.receive_text()
         except WebSocketDisconnect:
-            hub.disconnect(client)
-        except Exception:
-            hub.disconnect(client)
+            pass
+        finally:
+            await hub.disconnect(client)
 
     return app

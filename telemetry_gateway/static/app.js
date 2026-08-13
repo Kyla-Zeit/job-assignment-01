@@ -11,6 +11,22 @@ function stateKey(state) {
   return `${state.deviceId}:${state.metric}`;
 }
 
+function isNewer(candidate, current) {
+  return (
+    !current ||
+    candidate.generation > current.generation ||
+    (candidate.generation === current.generation &&
+      candidate.sequence > current.sequence)
+  );
+}
+
+function applyState(target, state) {
+  const key = stateKey(state);
+  if (isNewer(state, target.get(key))) {
+    target.set(key, state);
+  }
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll('&', '&amp;')
@@ -54,44 +70,81 @@ function setError(message) {
   errorBox.classList.toggle('hidden', !message);
 }
 
-async function loadSnapshot() {
+async function fetchSnapshot() {
   const response = await fetch('/api/devices');
   if (!response.ok) {
     throw new Error(`Snapshot request failed with ${response.status}.`);
   }
 
   const body = await response.json();
+  return body.devices;
+}
+
+function replaceWithSnapshot(snapshot, pending = new Map()) {
   states.clear();
-  for (const state of body.devices) {
-    states.set(stateKey(state), state);
+  for (const state of snapshot) {
+    applyState(states, state);
+  }
+  for (const state of pending.values()) {
+    applyState(states, state);
   }
   render();
 }
 
 function connect() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+  const connection = new WebSocket(`${protocol}//${window.location.host}/ws`);
+  const pending = new Map();
+  let syncing = false;
+  socket = connection;
 
-  socket.addEventListener('open', () => {
-    status.textContent = 'Realtime connected';
-    status.className = 'status online';
-    setError('');
+  connection.addEventListener('open', async () => {
+    syncing = true;
+    status.textContent = 'Synchronizing state';
+    status.className = 'status offline';
+    try {
+      const snapshot = await fetchSnapshot();
+      if (socket !== connection || connection.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      replaceWithSnapshot(snapshot, pending);
+      pending.clear();
+      syncing = false;
+      status.textContent = 'Realtime connected';
+      status.className = 'status online';
+      setError('');
+    } catch (error) {
+      if (socket !== connection) {
+        return;
+      }
+      syncing = false;
+      pending.clear();
+      setError(error.message);
+      connection.close();
+    }
   });
 
-  socket.addEventListener('message', (event) => {
+  connection.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     if (message.type !== 'device.state.changed') {
       return;
     }
-    states.set(stateKey(message.data), message.data);
-    render();
+    if (syncing) {
+      applyState(pending, message.data);
+    } else {
+      applyState(states, message.data);
+      render();
+    }
   });
 
-  socket.addEventListener('error', () => {
+  connection.addEventListener('error', () => {
     setError('Realtime connection failed.');
   });
 
-  socket.addEventListener('close', () => {
+  connection.addEventListener('close', () => {
+    if (socket !== connection) {
+      return;
+    }
     status.textContent = 'Realtime disconnected';
     status.className = 'status offline';
     if (!stopped) {
@@ -100,8 +153,16 @@ function connect() {
   });
 }
 
-loadSnapshot().catch((error) => setError(error.message));
-connect();
+async function start() {
+  try {
+    replaceWithSnapshot(await fetchSnapshot());
+  } catch (error) {
+    setError(error.message);
+  }
+  connect();
+}
+
+start();
 
 window.addEventListener('beforeunload', () => {
   stopped = true;
