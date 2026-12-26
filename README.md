@@ -1,3 +1,24 @@
+# MealVue Job Assignment — completed solution
+
+A repaired local environmental monitoring gateway: remote sensor devices send temperature readings to a browser dashboard, with idempotent ingestion, boot-aware ordering, transaction-safe publication, bounded WebSocket delivery, and authoritative reconnect recovery.
+
+**Start here:** [`DEMO.md`](DEMO.md) shows the running dashboard and how to reproduce it, [`DECISIONS.md`](DECISIONS.md) records the invariants, incidents, trade-offs, and remaining risks, and [`AI_USAGE.md`](AI_USAGE.md) records the AI tools, prompts, corrections, and verification. The original assignment brief is preserved unchanged below, under [Assignment](#assignment).
+
+## Run the completed solution
+
+This is a local-only assignment submission, so there is no hosted demo, cloud deployment, account, or API key. With Python 3.11 or newer:
+
+```bash
+python -m venv .venv
+. .venv/bin/activate        # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m telemetry_gateway
+```
+
+Open http://127.0.0.1:3000, then run `python simulator.py --devices 4 --chaos` in a second terminal to send duplicate, delayed, restart, and clock-skew events. Run `./scripts/check.sh` (or `python -m pytest`) for the test suite.
+
+---
+
 # MealVue Job Assignment
 
 Repair a local environmental monitoring gateway. Remote sensor devices send temperature readings to a browser dashboard.

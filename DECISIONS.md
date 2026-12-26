@@ -58,7 +58,7 @@
 
 ## Schema or API compatibility concerns
 
-- HTTP payloads/status behavior and the WebSocket message shape are unchanged.
+- HTTP payloads/status behaviour and the WebSocket message shape are unchanged.
   Slow clients now intentionally receive WebSocket close code 1013.
 - Schema migration 2 is forward-only and runs in a transaction. It preserves
   raw telemetry history while changing its unique key and repairing current
